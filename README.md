@@ -64,7 +64,7 @@ ANTHROPIC_API_KEY=sk-ant-...     # Claude
 OPENAI_API_KEY=sk-...            # GPT-4o
 GEMINI_API_KEY=AIza...           # Gemini
 
-PRIMARY_LLM=claude               # which to try first
+PRIMARY_LLM=gpt                  # which to try first
 
 IMAP_HOST=imap.outlook.com
 IMAP_USER=trader@yourfirm.com
@@ -81,7 +81,7 @@ In `backend.py`, edit the `BANK_MAPPINGS` dict to map each bank's email domain t
 ```python
 BANK_MAPPINGS = {
     "@jpmorgan.com":     "JP Morgan",
-    "@gas.com":          "Goldman Sachs",
+    "@gs.com":           "Goldman Sachs",
     "@ms.com":           "Morgan Stanley",
     # add yours here
 }
