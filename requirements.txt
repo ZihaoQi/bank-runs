@@ -1,0 +1,14 @@
+# Core
+flask
+flask-cors
+python-dotenv
+
+# LLMs — install all three, or just the ones you have keys for
+anthropic          # Claude
+openai             # GPT-4o
+google-generativeai  # Gemini
+
+# Scheduler
+schedule
+pytz
+requests

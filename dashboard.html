@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fixed Income Runs Desk</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0a0c10;
+    --panel:    #10141c;
+    --border:   #1e2535;
+    --border2:  #2a3347;
+    --text:     #c8d4e8;
+    --muted:    #4a5a78;
+    --accent:   #00e5a0;
+    --accent2:  #0080ff;
+    --red:      #ff4d6a;
+    --yellow:   #f5c842;
+    --purple:   #a78bfa;
+    --orange:   #fb923c;
+    --mono:     'IBM Plex Mono', monospace;
+    --sans:     'IBM Plex Sans', sans-serif;
+
+    /* LLM brand colours */
+    --claude-col:  #cc785c;
+    --gpt-col:     #19c37d;
+    --gemini-col:  #4285f4;
+  }
+
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; min-height: 100vh; overflow-x: hidden; }
+
+  /* ── Header ── */
+  .header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    font-family: var(--mono); font-size: 13px; font-weight: 600;
+    color: var(--accent); letter-spacing: 0.08em; text-transform: uppercase;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  }
+  .logo::before {
+    content: ''; width: 6px; height: 6px; background: var(--accent); border-radius: 50%;
+    box-shadow: 0 0 8px var(--accent); animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  .stat-pills { display: flex; gap: 10px; }
+  .pill {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 10px;
+    font-family: var(--mono); font-size: 11px;
+  }
+  .pill-label { color: var(--muted); }
+  .pill-value { color: var(--accent); font-weight: 600; }
+
+  /* LLM status badges in header */
+  .llm-pills { display: flex; gap: 6px; margin-left: 8px; }
+  .llm-pill {
+    display: flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 4px; font-family: var(--mono); font-size: 10px;
+    font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    border: 1px solid; opacity: 0.4; transition: opacity .2s;
+  }
+  .llm-pill.active { opacity: 1; }
+  .llm-pill.primary { box-shadow: 0 0 8px currentColor; }
+  .llm-pill[data-llm="claude"] { color: var(--claude-col); border-color: var(--claude-col); }
+  .llm-pill[data-llm="gpt"]    { color: var(--gpt-col);    border-color: var(--gpt-col); }
+  .llm-pill[data-llm="gemini"] { color: var(--gemini-col); border-color: var(--gemini-col); }
+  .llm-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .llm-count { font-size: 9px; opacity: .7; }
+
+  .header-actions { margin-left: auto; display: flex; gap: 8px; }
+
+  .btn {
+    background: transparent; border: 1px solid var(--accent); color: var(--accent);
+    font-family: var(--mono); font-size: 11px; padding: 6px 14px; border-radius: 3px;
+    cursor: pointer; letter-spacing: 0.06em; text-transform: uppercase;
+    transition: background .15s, color .15s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--accent); color: var(--bg); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ── Layout ── */
+  .layout { display: grid; grid-template-columns: 230px 1fr; height: calc(100vh - 52px); }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    background: var(--panel); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .section-label {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px;
+  }
+
+  input[type="text"], input[type="date"], select {
+    background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+    font-family: var(--mono); font-size: 12px; padding: 7px 10px; border-radius: 3px;
+    width: 100%; outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  select option { background: var(--panel); }
+
+  .filter-group { display: flex; flex-direction: column; gap: 6px; }
+
+  .bank-list { display: flex; flex-direction: column; gap: 3px; }
+  .bank-chip {
+    display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 3px;
+    cursor: pointer; border: 1px solid transparent; font-family: var(--mono); font-size: 11px;
+    transition: border-color .1s, background .1s;
+  }
+  .bank-chip:hover { border-color: var(--border2); background: rgba(255,255,255,.02); }
+  .bank-chip.active { border-color: var(--accent); background: rgba(0,229,160,.05); color: var(--accent); }
+  .bank-chip .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent2); flex-shrink: 0; }
+  .bank-chip .count { margin-left: auto; background: var(--bg); border-radius: 10px; padding: 1px 6px; font-size: 10px; color: var(--muted); }
+
+  /* ── Main ── */
+  .main { overflow: hidden; display: flex; flex-direction: column; }
+
+  .toolbar {
+    padding: 10px 18px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; background: var(--panel);
+  }
+  .search-box { flex: 1; max-width: 280px; position: relative; }
+  .search-box input { padding-left: 30px; }
+  .search-box::before {
+    content: '⌕'; position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: 15px; pointer-events: none;
+  }
+
+  .tab-bar { display: flex; }
+  .tab {
+    padding: 5px 13px; font-family: var(--mono); font-size: 11px; cursor: pointer;
+    border: 1px solid var(--border2); color: var(--muted); background: transparent;
+    text-transform: uppercase; letter-spacing: .06em; transition: all .15s;
+  }
+  .tab:first-child { border-radius: 3px 0 0 3px; }
+  .tab:last-child  { border-radius: 0 3px 3px 0; border-left: none; }
+  .tab.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+
+  /* ── Table ── */
+  .table-wrap { flex: 1; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  thead { position: sticky; top: 0; z-index: 10; }
+  th {
+    background: #0d1118; padding: 8px 11px; text-align: left;
+    font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap;
+    cursor: pointer; user-select: none;
+  }
+  th:hover { color: var(--text); }
+  th.sorted { color: var(--accent); }
+  td {
+    padding: 7px 11px; border-bottom: 1px solid var(--border);
+    white-space: nowrap; vertical-align: middle;
+  }
+  tr:hover td { background: rgba(255,255,255,.02); }
+
+  .cell-bank  { color: var(--accent2); font-weight: 500; }
+  .cell-isin  { color: var(--muted); font-size: 10px; }
+  .cell-desc  { color: var(--text); max-width: 210px; overflow: hidden; text-overflow: ellipsis; }
+  .cell-ticker{ font-weight: 600; color: var(--yellow); }
+  .cell-bid   { color: var(--accent); }
+  .cell-ask   { color: var(--red); }
+  .cell-yld   { color: var(--muted); }
+
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 3px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  }
+  .badge-two-way { background: rgba(0,229,160,.12);  color: var(--accent);  border: 1px solid rgba(0,229,160,.3); }
+  .badge-bid     { background: rgba(0,128,255,.12);  color: var(--accent2); border: 1px solid rgba(0,128,255,.3); }
+  .badge-offer   { background: rgba(255,77,106,.12); color: var(--red);     border: 1px solid rgba(255,77,106,.3); }
+
+  /* LLM tags in table */
+  .llm-tag {
+    display: inline-block; padding: 1px 6px; border-radius: 3px;
+    font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+    border: 1px solid;
+  }
+  .llm-tag-claude { color: var(--claude-col); border-color: rgba(204,120,92,.35); background: rgba(204,120,92,.08); }
+  .llm-tag-gpt    { color: var(--gpt-col);    border-color: rgba(25,195,125,.35); background: rgba(25,195,125,.08); }
+  .llm-tag-gemini { color: var(--gemini-col); border-color: rgba(66,133,244,.35); background: rgba(66,133,244,.08); }
+
+  /* ── Empty / status ── */
+  .empty {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; color: var(--muted); font-family: var(--mono); padding: 60px;
+  }
+  .empty-icon { font-size: 36px; opacity: .3; }
+
+  .statusbar {
+    border-top: 1px solid var(--border); padding: 5px 18px;
+    display: flex; gap: 20px; align-items: center;
+    font-family: var(--mono); font-size: 10px; color: var(--muted);
+    background: var(--panel);
+  }
+  #status-msg { color: var(--accent); margin-left: auto; }
+
+  /* ── Modal ── */
+  .modal-bg {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,.75); z-index: 200; align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border2); border-radius: 6px;
+    padding: 24px; width: 580px; max-height: 85vh; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .modal h3 { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+
+  .modal textarea {
+    background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+    font-family: var(--mono); font-size: 11px; padding: 10px; border-radius: 3px;
+    resize: vertical; min-height: 180px; width: 100%; outline: none;
+  }
+  .modal textarea:focus { border-color: var(--accent); }
+
+  .form-row { display: flex; gap: 10px; }
+  .form-row > * { flex: 1; }
+
+  .llm-selector { display: flex; gap: 8px; flex-wrap: wrap; }
+  .llm-opt {
+    flex: 1; min-width: 80px; padding: 8px; border-radius: 4px; border: 1px solid var(--border2);
+    background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11px;
+    font-weight: 600; text-align: center; cursor: pointer; text-transform: uppercase;
+    transition: all .15s; letter-spacing: .06em;
+  }
+  .llm-opt:hover { border-color: var(--text); color: var(--text); }
+  .llm-opt.selected-claude { border-color: var(--claude-col); color: var(--claude-col); background: rgba(204,120,92,.07); }
+  .llm-opt.selected-gpt    { border-color: var(--gpt-col);    color: var(--gpt-col);    background: rgba(25,195,125,.07); }
+  .llm-opt.selected-gemini { border-color: var(--gemini-col); color: var(--gemini-col); background: rgba(66,133,244,.07); }
+  .llm-opt.selected-auto   { border-color: var(--accent);     color: var(--accent);     background: rgba(0,229,160,.07); }
+  .llm-opt.disabled { opacity: .3; cursor: not-allowed; pointer-events: none; }
+
+  .modal-footer { display: flex; gap: 10px; justify-content: flex-end; }
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border2); color: var(--muted);
+    font-family: var(--mono); font-size: 11px; padding: 6px 14px; border-radius: 3px;
+    cursor: pointer; text-transform: uppercase; letter-spacing: .06em;
+  }
+  .btn-ghost:hover { border-color: var(--text); color: var(--text); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 10px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="logo">FI Runs Desk</div>
+
+  <div class="stat-pills">
+    <div class="pill"><span class="pill-label">Today</span><span class="pill-value" id="stat-today">—</span></div>
+    <div class="pill"><span class="pill-label">Total</span><span class="pill-value" id="stat-total">—</span></div>
+    <div class="pill"><span class="pill-label">Banks</span><span class="pill-value" id="stat-banks">—</span></div>
+    <div class="pill"><span class="pill-label">Emails</span><span class="pill-value" id="stat-emails">—</span></div>
+  </div>
+
+  <!-- LLM status pills -->
+  <div class="llm-pills">
+    <div class="llm-pill" data-llm="claude" id="llm-pill-claude"><span class="llm-dot"></span>Claude<span class="llm-count" id="llm-n-claude"></span></div>
+    <div class="llm-pill" data-llm="gpt"    id="llm-pill-gpt"   ><span class="llm-dot"></span>GPT-4o<span class="llm-count" id="llm-n-gpt"></span></div>
+    <div class="llm-pill" data-llm="gemini" id="llm-pill-gemini"><span class="llm-dot"></span>Gemini<span class="llm-count" id="llm-n-gemini"></span></div>
+  </div>
+
+  <div class="header-actions">
+    <button class="btn" onclick="triggerFetch(this)">↻ Fetch Emails</button>
+    <button class="btn" onclick="openModal()">+ Manual Parse</button>
+  </div>
+</header>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div>
+      <div class="section-label">Search</div>
+      <input type="text" id="filter-search" placeholder="ISIN, ticker, description…" oninput="debouncedLoad()">
+    </div>
+
+    <div>
+      <div class="section-label">Filters</div>
+      <div class="filter-group">
+        <select id="filter-currency" onchange="loadRuns()">
+          <option value="">All Currencies</option>
+          <option>USD</option><option>EUR</option><option>GBP</option>
+          <option>JPY</option><option>CHF</option><option>AUD</option>
+        </select>
+        <select id="filter-side" onchange="loadRuns()">
+          <option value="">All Sides</option>
+          <option value="two-way">Two-Way</option>
+          <option value="bid">Bid Only</option>
+          <option value="offer">Offer Only</option>
+        </select>
+        <select id="filter-llm" onchange="loadRuns()">
+          <option value="">All Models</option>
+          <option value="claude">Claude</option>
+          <option value="gpt">GPT-4o</option>
+          <option value="gemini">Gemini</option>
+        </select>
+        <input type="date" id="filter-from" onchange="loadRuns()" title="Date from">
+        <input type="date" id="filter-to"   onchange="loadRuns()" title="Date to">
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">Banks</div>
+      <div class="bank-list" id="bank-list"></div>
+    </div>
+
+    <button class="btn" style="margin-top:auto" onclick="clearFilters()">Clear Filters</button>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="toolbar">
+      <div class="search-box">
+        <input type="text" id="search-inline" placeholder="Quick filter…" oninput="clientFilter(this.value)">
+      </div>
+      <div class="tab-bar">
+        <button class="tab active" onclick="setView('table', this)">Table</button>
+        <button class="tab" onclick="setView('log', this)">Email Log</button>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="view-table">
+      <table id="runs-table">
+        <thead><tr>
+          <th onclick="sortBy('bank')">Bank</th>
+          <th onclick="sortBy('ticker')">Ticker</th>
+          <th onclick="sortBy('description')">Description</th>
+          <th onclick="sortBy('isin')">ISIN</th>
+          <th onclick="sortBy('maturity')">Maturity</th>
+          <th onclick="sortBy('currency')">CCY</th>
+          <th onclick="sortBy('bid_price')">Bid Px</th>
+          <th onclick="sortBy('ask_price')">Ask Px</th>
+          <th onclick="sortBy('bid_yield')">Bid Yld</th>
+          <th onclick="sortBy('ask_yield')">Ask Yld</th>
+          <th>Size</th>
+          <th>Side</th>
+          <th onclick="sortBy('parsed_by')">Model</th>
+          <th onclick="sortBy('email_date')">Date</th>
+        </tr></thead>
+        <tbody id="runs-body"></tbody>
+      </table>
+      <div class="empty" id="empty-state" style="display:none">
+        <div class="empty-icon">⬡</div>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--muted)">No runs found</div>
+      </div>
+    </div>
+
+    <div class="table-wrap" id="view-log" style="display:none">
+      <table>
+        <thead><tr>
+          <th>Bank</th><th>Subject</th><th>Received</th><th>Status</th><th>Model</th><th>Note</th>
+        </tr></thead>
+        <tbody id="log-body"></tbody>
+      </table>
+    </div>
+
+    <div class="statusbar">
+      <span>Rows: <b id="row-count">—</b></span>
+      <span>Refreshed: <b id="last-refresh">—</b></span>
+      <span id="status-msg"></span>
+    </div>
+  </main>
+</div>
+
+<!-- MANUAL PARSE MODAL -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h3>Manual Email Parse</h3>
+
+    <div class="form-row">
+      <div>
+        <div class="section-label" style="margin-bottom:6px">Bank Name</div>
+        <input type="text" id="modal-bank" placeholder="e.g. JP Morgan">
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label" style="margin-bottom:8px">AI Model</div>
+      <div class="llm-selector" id="llm-selector">
+        <div class="llm-opt selected-auto" data-val="" onclick="selectLLM(this)">Auto</div>
+        <div class="llm-opt" data-val="claude" onclick="selectLLM(this)">Claude</div>
+        <div class="llm-opt" data-val="gpt"    onclick="selectLLM(this)">GPT-4o</div>
+        <div class="llm-opt" data-val="gemini" onclick="selectLLM(this)">Gemini</div>
+      </div>
+      <div id="llm-note" style="font-size:10px;color:var(--muted);margin-top:6px;font-family:var(--mono)">
+        Auto: uses primary LLM from config, falls back to others if it fails.
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label" style="margin-bottom:6px">Email Body</div>
+      <textarea id="modal-body" placeholder="Paste raw email body here…"></textarea>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn" onclick="submitManual(this)">Parse & Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = 'http://localhost:5050/api';
+let allRows = [];
+let sortCol = 'email_date';
+let sortAsc = false;
+let activeBank = '';
+let selectedLLM = '';   // '' = auto
+
+// ── LLM notes ──
+const LLM_NOTES = {
+  '':       'Auto: uses primary LLM from .env, falls back to others if it fails.',
+  'claude': 'Use Claude (Anthropic). Falls back if unavailable.',
+  'gpt':    'Use GPT-4o (OpenAI). Falls back if unavailable.',
+  'gemini': 'Use Gemini 1.5 Pro (Google). Falls back if unavailable.',
+};
+
+function selectLLM(el) {
+  document.querySelectorAll('.llm-opt').forEach(o => {
+    o.className = 'llm-opt' + (o.dataset.val && !availableLLMSet.has(o.dataset.val) ? ' disabled' : '');
+  });
+  const val = el.dataset.val;
+  el.classList.add('selected-' + (val || 'auto'));
+  selectedLLM = val;
+  document.getElementById('llm-note').textContent = LLM_NOTES[val] || '';
+}
+
+let availableLLMSet = new Set();
+
+// ── Init ──
+async function init() {
+  await loadSummary();
+  await loadBanks();
+  await loadRuns();
+  setInterval(loadSummary, 30000);
+}
+
+// ── Summary & LLM status ──
+async function loadSummary() {
+  try {
+    const d = await fetch(`${API}/summary`).then(r => r.json());
+    document.getElementById('stat-today').textContent  = d.today_runs.toLocaleString();
+    document.getElementById('stat-total').textContent  = d.total_runs.toLocaleString();
+    document.getElementById('stat-banks').textContent  = d.banks_seen;
+    document.getElementById('stat-emails').textContent = d.emails_parsed.toLocaleString();
+
+    availableLLMSet = new Set(d.available_llms || []);
+    const usage = d.llm_usage || {};
+    const primary = d.primary_llm || '';
+
+    ['claude','gpt','gemini'].forEach(llm => {
+      const pill = document.getElementById(`llm-pill-${llm}`);
+      const countEl = document.getElementById(`llm-n-${llm}`);
+      const isAvail = availableLLMSet.has(llm);
+      pill.classList.toggle('active', isAvail);
+      pill.classList.toggle('primary', llm === primary);
+      countEl.textContent = usage[llm] ? ` ×${usage[llm]}` : '';
+    });
+
+    // Disable LLM options that aren't configured
+    document.querySelectorAll('.llm-opt[data-val]').forEach(o => {
+      if (o.dataset.val && !availableLLMSet.has(o.dataset.val)) {
+        o.classList.add('disabled');
+      }
+    });
+  } catch(e) { setStatus('API offline', true); }
+}
+
+// ── Banks ──
+async function loadBanks() {
+  try {
+    const banks = await fetch(`${API}/banks`).then(r => r.json());
+    const el = document.getElementById('bank-list');
+    el.innerHTML = '';
+    el.appendChild(makeChip('All Banks', null, true));
+    banks.forEach(b => el.appendChild(makeChip(b, b, false)));
+  } catch(e) {}
+}
+
+function makeChip(label, value, isActive) {
+  const d = document.createElement('div');
+  d.className = 'bank-chip' + (isActive ? ' active' : '');
+  d.innerHTML = `<span class="dot"></span>${label}<span class="count"></span>`;
+  d.onclick = () => {
+    document.querySelectorAll('.bank-chip').forEach(c => c.classList.remove('active'));
+    d.classList.add('active');
+    activeBank = value;
+    loadRuns();
+  };
+  return d;
+}
+
+// ── Load runs ──
+async function loadRuns() {
+  const params = new URLSearchParams();
+  const search   = document.getElementById('filter-search').value.trim();
+  const currency = document.getElementById('filter-currency').value;
+  const side     = document.getElementById('filter-side').value;
+  const llm      = document.getElementById('filter-llm').value;
+  const from     = document.getElementById('filter-from').value;
+  const to       = document.getElementById('filter-to').value;
+
+  if (activeBank) params.set('bank', activeBank);
+  if (search)     params.set('search', search);
+  if (currency)   params.set('currency', currency);
+  if (side)       params.set('side', side);
+  if (llm)        params.set('parsed_by', llm);
+  if (from)       params.set('date_from', from);
+  if (to)         params.set('date_to', to);
+  params.set('limit', '500');
+
+  try {
+    allRows = await fetch(`${API}/runs?${params}`).then(r => r.json());
+    renderTable(allRows);
+    document.getElementById('last-refresh').textContent = new Date().toLocaleTimeString();
+    setStatus('');
+  } catch(e) {
+    setStatus('Cannot reach API — is backend running?', true);
+  }
+}
+
+let debounceTimer;
+function debouncedLoad() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(loadRuns, 350);
+}
+
+// ── Render table ──
+function renderTable(rows) {
+  const sorted = [...rows].sort((a, b) => {
+    let av = a[sortCol], bv = b[sortCol];
+    if (av == null) av = sortAsc ? '\uffff' : '';
+    if (bv == null) bv = sortAsc ? '\uffff' : '';
+    if (typeof av === 'number' && typeof bv === 'number')
+      return sortAsc ? av - bv : bv - av;
+    return sortAsc
+      ? String(av).localeCompare(String(bv))
+      : String(bv).localeCompare(String(av));
+  });
+
+  const body = document.getElementById('runs-body');
+  body.innerHTML = '';
+  const empty = document.getElementById('empty-state');
+
+  if (!sorted.length) {
+    empty.style.display = 'flex';
+    document.getElementById('row-count').textContent = '0';
+    return;
+  }
+  empty.style.display = 'none';
+
+  sorted.forEach(r => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="cell-bank">${r.bank||'—'}</td>
+      <td class="cell-ticker">${r.ticker||'—'}</td>
+      <td class="cell-desc" title="${r.description||''}">${r.description||'—'}</td>
+      <td class="cell-isin">${r.isin||'—'}</td>
+      <td>${r.maturity||'—'}</td>
+      <td>${r.currency||'—'}</td>
+      <td class="cell-bid">${fmt(r.bid_price)}</td>
+      <td class="cell-ask">${fmt(r.ask_price)}</td>
+      <td class="cell-yld">${fmtY(r.bid_yield)}</td>
+      <td class="cell-yld">${fmtY(r.ask_yield)}</td>
+      <td>${r.size||'—'}</td>
+      <td>${sideBadge(r.side)}</td>
+      <td>${llmTag(r.parsed_by)}</td>
+      <td>${fmtDate(r.email_date)}</td>
+    `;
+    body.appendChild(tr);
+  });
+
+  document.getElementById('row-count').textContent = sorted.length.toLocaleString();
+}
+
+function fmt(v)  { return v != null ? Number(v).toFixed(3) : '—'; }
+function fmtY(v) { return v != null ? Number(v).toFixed(3)+'%' : '—'; }
+function fmtDate(s) {
+  if (!s) return '—';
+  try { return new Date(s).toLocaleDateString('en-GB', {day:'2-digit', month:'short'}); }
+  catch { return s.slice(0, 10); }
+}
+function sideBadge(side) {
+  const m = {'two-way':'badge-two-way','bid':'badge-bid','offer':'badge-offer'};
+  const l = {'two-way':'2-Way','bid':'Bid','offer':'Offer'};
+  return side && m[side] ? `<span class="badge ${m[side]}">${l[side]}</span>` : '—';
+}
+function llmTag(llm) {
+  if (!llm || llm === 'none') return '—';
+  const label = {claude:'Claude', gpt:'GPT-4o', gemini:'Gemini'}[llm] || llm;
+  return `<span class="llm-tag llm-tag-${llm}">${label}</span>`;
+}
+
+// ── Sort ──
+function sortBy(col) {
+  if (sortCol === col) sortAsc = !sortAsc; else { sortCol = col; sortAsc = true; }
+  document.querySelectorAll('th').forEach(th => th.classList.remove('sorted'));
+  event.currentTarget.classList.add('sorted');
+  renderTable(allRows);
+}
+
+// ── Quick client-side filter ──
+function clientFilter(q) {
+  if (!q) { renderTable(allRows); return; }
+  const ql = q.toLowerCase();
+  renderTable(allRows.filter(r =>
+    [r.description, r.ticker, r.isin, r.bank]
+      .some(v => v && v.toLowerCase().includes(ql))
+  ));
+}
+
+// ── Views ──
+function setView(v, btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('view-table').style.display = v === 'table' ? '' : 'none';
+  document.getElementById('view-log').style.display   = v === 'log'   ? '' : 'none';
+  if (v === 'log') loadLog();
+}
+
+async function loadLog() {
+  const rows = await fetch(`${API}/email-log`).then(r => r.json()).catch(()=>[]);
+  const body = document.getElementById('log-body');
+  body.innerHTML = '';
+  rows.forEach(r => {
+    const tr = document.createElement('tr');
+    const sc = r.status==='parsed' ? 'var(--accent)' : r.status==='failed' ? 'var(--red)' : 'var(--muted)';
+    tr.innerHTML = `
+      <td class="cell-bank">${r.bank||'—'}</td>
+      <td>${r.subject||'—'}</td>
+      <td>${fmtDate(r.received_at)}</td>
+      <td style="color:${sc};font-weight:600;text-transform:uppercase">${r.status}</td>
+      <td>${r.parsed_by ? llmTag(r.parsed_by) : '—'}</td>
+      <td style="color:var(--muted)">${r.note||''}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+// ── Modal ──
+function openModal()  { document.getElementById('modal').classList.add('open'); }
+function closeModal() { document.getElementById('modal').classList.remove('open'); }
+
+async function submitManual(btn) {
+  const bank = document.getElementById('modal-bank').value.trim() || 'Unknown';
+  const body = document.getElementById('modal-body').value.trim();
+  if (!body) { setStatus('Email body required', true); return; }
+
+  btn.textContent = 'Parsing…'; btn.disabled = true;
+
+  try {
+    const payload = { bank, email_body: body };
+    if (selectedLLM) payload.llm = selectedLLM;
+
+    const res  = await fetch(`${API}/parse-email`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setStatus(`✓ ${data.parsed} securities parsed via ${data.parsed_by} from ${bank}`);
+      closeModal();
+      await Promise.all([loadRuns(), loadBanks(), loadSummary()]);
+    } else {
+      setStatus(data.error || 'Parse failed', true);
+    }
+  } catch(e) { setStatus('API error: '+e.message, true); }
+  finally { btn.textContent = 'Parse & Save'; btn.disabled = false; }
+}
+
+// ── Fetch Emails ──
+async function triggerFetch(btn) {
+  btn.textContent = 'Fetching…'; btn.disabled = true;
+  try {
+    await fetch(`${API}/fetch-emails`, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    setStatus('Email fetch complete');
+    await Promise.all([loadRuns(), loadBanks(), loadSummary()]);
+  } catch(e) { setStatus('Fetch failed', true); }
+  finally { btn.textContent = '↻ Fetch Emails'; btn.disabled = false; }
+}
+
+// ── Clear Filters ──
+function clearFilters() {
+  ['filter-search','filter-currency','filter-side','filter-llm','filter-from','filter-to']
+    .forEach(id => { const el = document.getElementById(id); el.value = ''; });
+  activeBank = '';
+  document.querySelectorAll('.bank-chip').forEach((c,i) => c.classList.toggle('active', i===0));
+  loadRuns();
+}
+
+function setStatus(msg, isErr=false) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.style.color = isErr ? 'var(--red)' : 'var(--accent)';
+  if (msg && !isErr) setTimeout(() => el.textContent='', 5000);
+}
+
+init();
+</script>
+</body>
+</html>
